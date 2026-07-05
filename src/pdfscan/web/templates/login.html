@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Sign in · pdfscan{% endblock %}
+{% block content %}
+<div class="login-box">
+  <h1>pdfscan</h1>
+  <p>PDF accessibility remediation. Sign in with your work email.</p>
+  <form method="post" action="/login">
+    <input type="email" name="email" placeholder="you@sfsu.edu" required autofocus>
+    <button type="submit">Sign in</button>
+  </form>
+  <p class="dim">Your actions are recorded under this identity in the audit trail.</p>
+</div>
+{% endblock %}

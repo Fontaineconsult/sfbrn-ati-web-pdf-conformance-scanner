@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Documents · pdfscan{% endblock %}
+{% block content %}
+<h1>Documents</h1>
+<form method="get" action="/docs" class="filters">
+  <select name="site"><option value="">all sites</option>
+    {% for s in sites %}<option value="{{ s }}" {% if s == f_site %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  <input name="status" placeholder="status" value="{{ f_status }}">
+  <input name="assignee" placeholder="assignee email" value="{{ f_assignee }}">
+  <label><input type="checkbox" name="needs_triage" value="true" {% if f_triage %}checked{% endif %}> needs triage</label>
+  <button>Filter</button>
+</form>
+<table>
+  <tr><th>#</th><th>priority</th><th>status</th><th>disposition</th><th>refs</th>
+      <th>viol</th><th>playbook</th><th>assignee</th><th>due</th><th>url</th></tr>
+  {% for d in docs %}
+  <tr>
+    <td><a href="/docs/{{ d.id }}">{{ d.id }}</a></td>
+    <td>{{ '%.1f' | format(d.priority) }}</td>
+    <td><span class="badge st-{{ d.status }}">{{ d.status }}</span></td>
+    <td>{{ d.disposition or '—' }}</td>
+    <td>{{ d.references }}</td>
+    <td>{{ d.violations if d.violations is not none else '—' }}</td>
+    <td>{{ d.playbook or '—' }}</td>
+    <td>{{ d.assignee or '—' }}</td>
+    <td>{{ d.due_date or '—' }}</td>
+    <td class="url"><a href="/docs/{{ d.id }}">{{ d.pdf_url }}</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% if not docs %}<p>Nothing matches.</p>{% endif %}
+{% endblock %}

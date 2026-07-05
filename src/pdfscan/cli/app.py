@@ -27,6 +27,7 @@ from pdfscan.cli.owner import owner_app
 from pdfscan.cli.people import people_app
 from pdfscan.cli.person import person_app, whois
 from pdfscan.cli.run import run
+from pdfscan.cli.serve import serve
 from pdfscan.cli.session import session_app
 from pdfscan.cli.setup import doctor, setup_verapdf
 from pdfscan.cli.shell import shell_entry
@@ -74,6 +75,7 @@ app.command("whois")(whois)
 app.command("check-404")(check_404)
 app.command("setup-verapdf")(setup_verapdf)
 app.command("doctor")(doctor)
+app.command("serve")(serve)
 # Hidden entry the per-session launcher (pdfscan-shell.cmd) invokes; not for direct use.
 app.command("_shell", hidden=True)(shell_entry)
 

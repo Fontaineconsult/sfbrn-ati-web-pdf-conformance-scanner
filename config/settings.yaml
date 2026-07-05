@@ -112,3 +112,11 @@ archive:
 
 logging:
   level: INFO
+
+web:
+  # `pdfscan serve` browser UI. Anyone with a `person` record (matched by
+  # email) can sign in to work/QA; emails listed here additionally get the
+  # architect surface (triage, assignments, outreach actions, approvals,
+  # recheck). Set `secret` to keep sessions valid across server restarts.
+  admins: []
+  # secret: "change-me-long-random-string"

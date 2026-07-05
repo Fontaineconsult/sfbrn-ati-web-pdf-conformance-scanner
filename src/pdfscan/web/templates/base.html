@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}pdfscan{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <nav>
+    <span class="brand">pdfscan</span>
+    {% if user %}
+      <a href="/board">Board</a>
+      <a href="/docs">Documents</a>
+      <a href="/work">My&nbsp;Work</a>
+      <a href="/qa">QA</a>
+      <a href="/outreach">Outreach</a>
+      <a href="/approvals">Approvals</a>
+      <span class="spacer"></span>
+      <span class="who">{{ user.name }}{% if user.is_admin %} <em>(architect)</em>{% endif %}</span>
+      <form method="post" action="/logout" class="inline"><button class="link">log&nbsp;out</button></form>
+    {% endif %}
+  </nav>
+</header>
+<main>
+  {% for f in flashes %}<div class="flash {{ f.k }}">{{ f.m }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

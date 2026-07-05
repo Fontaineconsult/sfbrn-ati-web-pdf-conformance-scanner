@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Outreach · pdfscan{% endblock %}
+{% block content %}
+<h1>Outreach</h1>
+
+<h2>Due now</h2>
+{% if due %}
+<table>
+  <tr><th>#</th><th>next action</th><th>lvl</th><th>status</th><th>who</th><th>subject</th></tr>
+  {% for t in due %}
+  <tr>
+    <td><a href="/outreach/{{ t.id }}">{{ t.id }}</a></td>
+    <td>{{ t.next_action_at }}</td><td>{{ t.escalation_level }}</td>
+    <td><span class="badge st-{{ t.status }}">{{ t.status }}</span></td>
+    <td>{{ t.person or t.owner or '?' }}</td>
+    <td><a href="/outreach/{{ t.id }}">{{ t.subject }}</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}<p>Nothing due. Inbox zero.</p>{% endif %}
+
+{% if user.is_admin %}
+<h2>New outreach</h2>
+<form method="post" action="/outreach/draft" class="filters">
+  <select name="template">
+    {% for t in ['replace_request','reminder','escalation','removal_confirm'] %}
+    <option>{{ t }}</option>
+    {% endfor %}
+  </select>
+  <input name="site" placeholder="site">
+  <input name="person" placeholder="person email (optional)">
+  <input name="doc_ids" placeholder="doc ids: 3,7">
+  <button>Draft</button>
+</form>
+{% endif %}
+
+<h2>All threads</h2>
+<table>
+  <tr><th>#</th><th>status</th><th>who</th><th>docs</th><th>msgs</th><th>next</th><th>subject</th></tr>
+  {% for t in threads %}
+  <tr>
+    <td><a href="/outreach/{{ t.id }}">{{ t.id }}</a></td>
+    <td><span class="badge st-{{ t.status }}">{{ t.status }}</span></td>
+    <td>{{ t.person or t.owner or '?' }}</td>
+    <td>{{ t.doc_count }}</td><td>{{ t.message_count }}</td>
+    <td>{{ t.next_action_at or '—' }}</td>
+    <td><a href="/outreach/{{ t.id }}">{{ t.subject }}</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% if not threads %}<p>No threads yet.</p>{% endif %}
+{% endblock %}

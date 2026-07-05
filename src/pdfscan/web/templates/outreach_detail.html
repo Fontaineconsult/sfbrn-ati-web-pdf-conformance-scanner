@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Thread #{{ t.id }} · pdfscan{% endblock %}
+{% block content %}
+<h1>Thread #{{ t.id }} <span class="badge st-{{ t.status }}">{{ t.status }}</span></h1>
+<p><strong>{{ t.person or t.owner or '?' }}</strong>
+   {% if t.person_email %}&lt;{{ t.person_email }}&gt;{% endif %}
+   — {{ t.subject }}</p>
+<p class="dim">site: {{ t.site or '—' }} · escalation level {{ t.escalation_level }}
+   · next action {{ t.next_action_at or '—' }}
+   · documents: {% for did in t.documents %}<a href="/docs/{{ did }}">#{{ did }}</a> {% endfor %}</p>
+
+{% for m in t.messages %}
+<div class="msg {{ m.direction }}">
+  <div class="msg-head">
+    {{ '→ out' if m.direction == 'out' else '← in' }} ·
+    <span class="badge st-{{ m.status }}">{{ m.status }}</span> ·
+    {{ m.sent_at or m.created_at }}
+    {% if m.recipient %} · to {{ m.recipient }}{% endif %}
+    {% if m.respond_by %} · respond by {{ m.respond_by }}{% endif %}
+    {% if user.is_admin and m.status == 'draft' %}
+    <form method="post" action="/outreach/{{ t.id }}/send/{{ m.id }}" class="inline">
+      <button class="mini">I emailed this — mark sent</button>
+    </form>
+    {% endif %}
+  </div>
+  <pre>{{ m.body or '' }}</pre>
+</div>
+{% endfor %}
+
+{% if user.is_admin %}
+<h2>Log a response / follow-up</h2>
+<form method="post" action="/outreach/{{ t.id }}/log" class="stack">
+  <input name="note" placeholder="what the owner said" required>
+  <input name="next_days" placeholder="check back in N days" type="number" min="1">
+  <label><input type="checkbox" name="close" value="true"> resolve &amp; close</label>
+  <button>Log</button>
+</form>
+<form method="post" action="/outreach/{{ t.id }}/escalate">
+  <button class="secondary">Escalate to a manager</button>
+</form>
+{% endif %}
+{% endblock %}

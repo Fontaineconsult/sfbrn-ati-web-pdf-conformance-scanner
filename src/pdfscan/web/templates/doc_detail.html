@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}#{{ d.id }} · pdfscan{% endblock %}
+{% block content %}
+<h1>#{{ d.id }} <span class="badge st-{{ d.status }}">{{ d.status }}</span></h1>
+<p class="url big">{{ d.pdf_url }}</p>
+<div class="grid2">
+  <section>
+    <h2>Document</h2>
+    <table class="kv">
+      <tr><th>site</th><td>{{ d.site }}</td></tr>
+      <tr><th>disposition</th><td>{{ d.disposition or '—' }} {% if d.disposition_reason %}<span class="dim">({{ d.disposition_reason }})</span>{% endif %}</td></tr>
+      <tr><th>playbook</th><td>{{ d.playbook or 'standard' }}</td></tr>
+      <tr><th>assignee</th><td>{{ d.assignee_email or '—' }}</td></tr>
+      <tr><th>worked / QA by</th><td>{{ d.worked_by or '—' }} / {{ d.qa_by or '—' }}</td></tr>
+      <tr><th>due / tier / route</th><td>{{ d.due_date or '—' }} / {{ d.effort_tier or '—' }} / {{ d.route or '—' }}</td></tr>
+      <tr><th>first seen</th><td>{{ d.first_seen_at or '—' }}</td></tr>
+    </table>
+    <h2>Scan signals</h2>
+    <table class="kv">
+      <tr><th>violations</th><td>{{ d.signals.violations if d.signals.violations is not none else 'not verified' }}</td></tr>
+      <tr><th>tagged / image-only</th><td>{{ d.signals.tagged }} / {{ d.signals.image_only }}</td></tr>
+      <tr><th>form / tables / pages</th><td>{{ d.signals.has_form }} / {{ d.signals.has_table }} / {{ d.signals.page_count }}</td></tr>
+      <tr><th>linked from</th><td>{{ d.signals.references }} page(s)</td></tr>
+      <tr><th>saved copy</th><td class="url">{{ d.signals.local_path or '—' }}</td></tr>
+    </table>
+  </section>
+
+  <section>
+    {% if d.checklist %}
+    <h2>Checklist
+      {% if d.gate.complete %}<span class="badge ok">complete</span>
+      {% elif d.gate.blocked_by_no %}<span class="badge err">blocked</span>{% endif %}
+    </h2>
+    <ul class="checklist">
+      {% for item in d.checklist %}
+      <li>
+        <span class="ans ans-{{ item.answer or 'open' }}">{{ item.answer or '·' }}</span>
+        {{ item.step_no }}. {{ item.prompt }}
+        {% if user %}
+        <form method="post" action="/docs/{{ d.id }}/checklist" class="inline">
+          <input type="hidden" name="step_no" value="{{ item.step_no }}">
+          <button name="answer" value="yes" class="mini">yes</button>
+          <button name="answer" value="no" class="mini">no</button>
+          <button name="answer" value="na" class="mini">n/a</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if d.status in ('in_progress', 'auto_check_passed') %}
+    <h2>Machine gate</h2>
+    <form method="post" action="/docs/{{ d.id }}/upload" enctype="multipart/form-data" class="stack">
+      <input type="file" name="file" accept="application/pdf" required>
+      <button>Upload &amp; verify my fixed file</button>
+    </form>
+    <form method="post" action="/docs/{{ d.id }}/block" class="stack">
+      <input name="reason" placeholder="I'm stuck because…" required>
+      <button class="secondary">Return to queue (blocked)</button>
+    </form>
+    {% endif %}
+
+    {% if user.is_admin %}
+    <h2>Architect</h2>
+    {% if not d.disposition %}
+    <form method="post" action="/docs/{{ d.id }}/triage" class="stack">
+      <select name="disposition" required>
+        <option value="">triage: choose a disposition…</option>
+        {% for disp in ['remediate','convert_to_html','rebuild_form','fix_at_source',
+                        'provide_alternative','archive_exempt','remove','keep_accommodate'] %}
+        <option value="{{ disp }}">{{ disp }}</option>
+        {% endfor %}
+      </select>
+      <input name="reason" placeholder="reason (recorded)">
+      <button>Record triage</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/docs/{{ d.id }}/set" class="stack">
+      <input name="assignee_email" placeholder="assignee email" value="{{ d.assignee_email or '' }}">
+      <input name="due_date" placeholder="due YYYY-MM-DD" value="{{ d.due_date or '' }}">
+      <select name="effort_tier"><option value="">tier…</option>
+        {% for t in ['bronze','silver','gold'] %}<option {% if d.effort_tier==t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+      <select name="route"><option value="">route…</option>
+        {% for r in ['in_house','vendor','owner'] %}<option {% if d.route==r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      </select>
+      <button>Save</button>
+    </form>
+    {% if d.status == 'remediated' %}
+    <form method="post" action="/docs/{{ d.id }}/advance" class="stack">
+      <input type="hidden" name="to_status" value="awaiting_republish">
+      <input type="hidden" name="reason" value="handed to web team">
+      <button>Mark handed off for republishing</button>
+    </form>
+    {% endif %}
+    {% endif %}
+  </section>
+</div>
+
+<h2>History</h2>
+<table>
+  <tr><th>when</th><th>who</th><th>what</th><th>detail</th></tr>
+  {% for e in d.events %}
+  <tr><td class="dim">{{ e.created_at }}</td><td>{{ e.actor }}</td>
+      <td>{{ e.action }}</td><td class="dim">{{ e.detail }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

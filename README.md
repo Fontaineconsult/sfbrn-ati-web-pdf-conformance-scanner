@@ -105,6 +105,51 @@ pdfscan run hr --export html         # crawl -> verify -> archive -> export
 
 ---
 
+# The web UI — for the people who will never open a terminal
+
+The project manager and the remediators work in a browser. `pdfscan serve`
+(install with `pip install -e ".[web]"`) runs a lightweight single-process web
+app — the **fourth thin adapter** over the same core, so every rule (state
+machine, four-eyes QA, scanner-only states, approvals, audit trail) holds
+identically:
+
+```powershell
+pip install -e ".[web]"
+pdfscan serve --host 0.0.0.0 --port 8787
+```
+
+Sign-in is by work email, matched against the `person` roster; emails listed
+under `web.admins` in `settings.yaml` get the architect surface (triage,
+assignments, outreach, approvals, recheck). Every click is recorded in the
+audit trail under that identity. For real authentication, front it with your
+SSO reverse proxy.
+
+**The PM's board** — lifecycle columns, per-site coverage, one-click recheck:
+
+![web board](docs/images/web_board.png)
+
+**The worker's task page** — checklist with tap-to-answer buttons, the
+upload-and-verify machine gate, and a "return to queue" escape hatch; the
+worker's whole world is *My Work → claim → checklist → upload*:
+
+![web task card](docs/images/web_doc_detail.png)
+
+**Outreach threads** — the sent message, the owner's reply, the follow-up
+clock, and one-button escalation to a manager:
+
+![web outreach](docs/images/web_outreach.png)
+
+**The approvals queue** — actions staged by the AI agent, waiting for a human
+verdict (approve executes under your identity):
+
+![web approvals](docs/images/web_approvals.png)
+
+A JSON API mirrors the pages at `/api/*` (OpenAPI docs at `/api/docs`) for
+future integrations. Long-running scans stay with the architect (CLI/agent);
+the web serves the humans around the scan.
+
+---
+
 # The lifecycle, end to end
 
 What follows is a real session (a demo HR site with five documents), captured
@@ -356,6 +401,7 @@ Global options (before the command): `--config PATH`, `--db PATH`,
 |---|---|
 | `init [NAME] [--root DIR] [--label T] [--site NAME=URL ...] [-y]` | Easy-mode wizard: session + DB + tooling check + add sites |
 | `doctor` / `setup-verapdf [--force]` | Check / install Java + veraPDF + Chromium |
+| `serve [--host H] [--port P]` | The browser UI for PMs, remediators, and QA (needs `.[web]`) |
 | `paths` / `version` | Resolved output locations / version |
 | `db init` / `db migrate` / `db vacuum` | Create / migrate / compact the database |
 

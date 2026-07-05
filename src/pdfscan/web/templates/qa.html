@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}QA · pdfscan{% endblock %}
+{% block content %}
+<h1>QA review</h1>
+{% if card %}
+  <h2>#{{ card.id }} <span class="badge st-{{ card.status }}">{{ card.status }}</span></h2>
+  <p class="url big">{{ card.pdf_url }}</p>
+  <table class="kv">
+    <tr><th>worked by</th><td>{{ card.worked_by }}</td></tr>
+    <tr><th>playbook</th><td>{{ card.playbook or 'standard' }}</td></tr>
+    <tr><th>saved copy</th><td class="url">{{ card.signals.local_path or '—' }}</td></tr>
+  </table>
+  <ul class="checklist">
+    {% for item in card.checklist %}
+    <li><span class="ans ans-{{ item.answer or 'open' }}">{{ item.answer or '·' }}</span>
+        {{ item.step_no }}. {{ item.prompt }}</li>
+    {% endfor %}
+  </ul>
+  <div class="row">
+    <form method="post" action="/docs/{{ card.id }}/qa">
+      <input type="hidden" name="verdict" value="pass">
+      <button class="big-btn">Pass</button>
+    </form>
+    <form method="post" action="/docs/{{ card.id }}/qa" class="row">
+      <input type="hidden" name="verdict" value="fail">
+      <input name="reason" placeholder="what must be fixed" required>
+      <button class="secondary">Fail</button>
+    </form>
+  </div>
+  <p class="dim">Four-eyes rule: you can only review work you didn’t do yourself.</p>
+{% else %}
+  <p>Nothing awaiting your review.</p>
+{% endif %}
+{% endblock %}

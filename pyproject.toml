@@ -38,9 +38,18 @@ dev = [
     "mypy",
     "types-requests",
     "types-PyYAML",
+    "httpx",           # starlette TestClient backend (web tests)
 ]
 # Installed only when building the Claude Desktop MCP server (M8)
 mcp = ["mcp>=1.2"]
+# The `pdfscan serve` web UI (PM + remediator portal)
+web = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.9",
+    "itsdangerous>=2.1",
+]
 
 [project.scripts]
 pdfscan = "pdfscan.cli.app:app"

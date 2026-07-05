@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}My work · pdfscan{% endblock %}
+{% block content %}
+<h1>My work</h1>
+<form method="post" action="/work/claim">
+  <button class="big-btn">Get my next task</button>
+  <span class="dim">{{ queue_size }} document(s) in the queue</span>
+</form>
+
+{% if active %}
+<h2>In my hands</h2>
+<table>
+  <tr><th>#</th><th>status</th><th>playbook</th><th>url</th></tr>
+  {% for d in active %}
+  <tr>
+    <td><a href="/docs/{{ d.id }}">{{ d.id }}</a></td>
+    <td><span class="badge st-{{ d.status }}">{{ d.status }}</span></td>
+    <td>{{ d.playbook or 'standard' }}</td>
+    <td class="url"><a href="/docs/{{ d.id }}">{{ d.pdf_url }}</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p>Nothing in progress. Claim a task above.</p>
+{% endif %}
+
+<p class="dim">How it works: claim → open the saved copy and fix it in Acrobat →
+answer the checklist on the task page → upload your fixed file (the machine
+checks it) → a reviewer signs off. Stuck? Use the “Return to queue” button
+with a reason.</p>
+{% endblock %}

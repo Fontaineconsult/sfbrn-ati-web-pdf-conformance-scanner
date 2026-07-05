@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Approvals · pdfscan{% endblock %}
+{% block content %}
+<h1>Agent approvals</h1>
+<p class="dim">Actions an AI agent staged and cannot execute itself. Approving
+runs the action under <strong>your</strong> identity; the agent's request stays
+on the audit trail.</p>
+
+{% if pending %}
+<table>
+  <tr><th>#</th><th>action</th><th>payload</th><th>requested by</th><th>when</th><th></th></tr>
+  {% for a in pending %}
+  <tr>
+    <td>{{ a.id }}</td>
+    <td><span class="badge st-pending">{{ a.action_type }}</span></td>
+    <td class="dim">{{ a.payload }}</td>
+    <td>{{ a.requested_by }}</td>
+    <td class="dim">{{ a.created_at }}</td>
+    <td>
+      {% if user.is_admin %}
+      <form method="post" action="/approvals/{{ a.id }}" class="row">
+        <input name="note" placeholder="note / reason">
+        <button name="verdict" value="approve">Approve &amp; execute</button>
+        <button name="verdict" value="reject" class="secondary">Reject</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}<p>Nothing pending.</p>{% endif %}
+
+{% if resolved %}
+<h2>Recently resolved</h2>
+<table>
+  <tr><th>#</th><th>action</th><th>status</th><th>resolved by</th><th>note</th></tr>
+  {% for a in resolved %}
+  <tr><td>{{ a.id }}</td><td>{{ a.action_type }}</td>
+      <td><span class="badge st-{{ a.status }}">{{ a.status }}</span></td>
+      <td>{{ a.resolved_by }}</td><td class="dim">{{ a.resolution_note or '' }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

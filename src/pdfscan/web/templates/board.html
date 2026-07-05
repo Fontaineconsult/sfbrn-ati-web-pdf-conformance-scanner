@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Board · pdfscan{% endblock %}
+{% block content %}
+<h1>Board</h1>
+<div class="cols">
+  {% for status, n in total.columns.items() | sort(attribute='1', reverse=true) %}
+    <div class="col"><span class="badge st-{{ status }}">{{ status }}</span><strong>{{ n }}</strong></div>
+  {% endfor %}
+  {% if not total.columns %}<p>No documents yet — run a crawl/verify, or <code>pdfscan doc sync</code>.</p>{% endif %}
+</div>
+
+<h2>Sites</h2>
+<table>
+  <tr><th>site</th><th>unique PDFs</th><th>refs</th><th>verified</th><th>good to go</th>
+      <th>auto</th><th>manual</th><th>failures</th><th>lifecycle</th><th></th></tr>
+  {% for s in overview.sites %}
+  <tr>
+    <td><a href="/docs?site={{ s.site }}">{{ s.site }}</a></td>
+    <td>{{ s.discovered }}</td><td>{{ s.references }}</td><td>{{ s.verified }}</td>
+    <td>{{ s.good_to_go }}</td><td>{{ s.fit_for_automated_tagging }}</td>
+    <td>{{ s.needs_manual_remediation }}</td><td>{{ s.failures }}</td>
+    <td>
+      {% for status, n in boards[s.site].columns.items() %}
+        <span class="badge st-{{ status }}" title="{{ status }}">{{ status[:12] }} {{ n }}</span>
+      {% endfor %}
+    </td>
+    <td>
+      {% if user.is_admin %}
+      <form method="post" action="/sites/{{ s.site }}/recheck" class="inline">
+        <button title="Confirm removals + republished files against the live site">recheck</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}
