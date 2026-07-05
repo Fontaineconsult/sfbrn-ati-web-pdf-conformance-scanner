@@ -28,6 +28,9 @@ remediation/
 vendor/verapdf/
 .verapdf/
 
+# graphify knowledge-graph output (regenerable)
+graphify-out/
+
 # Env / secrets
 .env
 

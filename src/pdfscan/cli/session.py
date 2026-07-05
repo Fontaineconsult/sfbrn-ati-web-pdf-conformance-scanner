@@ -13,7 +13,7 @@ from pathlib import Path
 
 import typer
 
-from pdfscan.config import SessionError, load_sessions, load_settings
+from pdfscan.config import SessionError, load_sessions, load_settings, write_session_launcher
 
 session_app = typer.Typer(
     help="Manage scan sessions (named, isolated output workspaces).",
@@ -42,8 +42,10 @@ def session_add(
         _fail(str(exc))
     registry.save()
     record.root.mkdir(parents=True, exist_ok=True)
+    launcher = write_session_launcher(record.root)
     suffix = " (now active)" if use else ""
     typer.echo(f"Registered session '{record.name}' -> {record.root}{suffix}")
+    typer.echo(f"  shell launcher: {launcher}  (double-click to open the session shell)")
 
 
 @session_app.command("list")
@@ -119,3 +121,24 @@ def session_remove(
     removed = registry.remove(name)
     registry.save()
     typer.echo(f"Removed session '{name}'" if removed else f"No such session '{name}'")
+
+
+@session_app.command("shell-init")
+def session_shell_init(
+    name: str | None = typer.Argument(None, help="Session to (re)create the launcher for (default: active)."),
+) -> None:
+    """(Re)write the interactive shell launcher (pdfscan-shell.cmd) into a session's folder.
+
+    Useful for sessions created before launchers existed, or to refresh the baked
+    interpreter path after moving/recreating the virtual environment.
+    """
+    registry = load_sessions()
+    target = name or registry.active
+    if not target:
+        _fail("no active session. Select one with: pdfscan session use <name>")
+    record = registry.get(target)
+    if not record:
+        _fail(f"no such session '{target}'.")
+    record.root.mkdir(parents=True, exist_ok=True)
+    launcher = write_session_launcher(record.root)
+    typer.echo(f"Wrote shell launcher for '{record.name}': {launcher}")

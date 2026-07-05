@@ -26,6 +26,8 @@ dependencies = [
     "python-dotenv>=1.0",
     "typer>=0.26",
     "tldextract>=5.3",
+    "questionary>=2,<3",
+    "rich>=13",
 ]
 
 [project.optional-dependencies]

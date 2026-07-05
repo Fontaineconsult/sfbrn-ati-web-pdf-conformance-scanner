@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from pdfscan.models import SiteConfig
 from pdfscan.utils.urls import (
+    derive_path_prefix,
     ensure_scheme,
     host_of,
     in_scope,
     is_pdf_url,
+    normalize_path_prefix,
     normalize_url,
     registrable_domain,
     seed_hosts_from,
@@ -126,6 +128,46 @@ def test_in_scope_path():
         )
         is False
     )
+
+
+def test_in_scope_path_segment_boundaries():
+    # The section's own landing page is in scope, with or without a trailing slash,
+    # and a sibling that merely shares a string prefix is NOT.
+    def t(url, prefix):
+        return in_scope(url, scope="path", seed_hosts=SEEDS, path_prefix=prefix)
+
+    for prefix in ("/hr/", "/hr"):  # both forms are equivalent
+        assert t("https://access.sfsu.edu/hr", prefix) is True
+        assert t("https://access.sfsu.edu/hr/", prefix) is True
+        assert t("https://access.sfsu.edu/hr/benefits/a.pdf", prefix) is True
+        assert t("https://access.sfsu.edu/hrtest", prefix) is False
+        assert t("https://access.sfsu.edu/hrtest/x", prefix) is False
+        assert t("https://access.sfsu.edu/about", prefix) is False
+
+
+def test_in_scope_path_no_prefix_is_host_scoped():
+    # scope=path with no prefix == whole host (no path constraint)
+    assert in_scope("https://access.sfsu.edu/anything", scope="path", seed_hosts=SEEDS) is True
+    assert in_scope("https://hr.sfsu.edu/anything", scope="path", seed_hosts=SEEDS) is False
+
+
+def test_normalize_path_prefix():
+    assert normalize_path_prefix("/hr/") == "/hr"
+    assert normalize_path_prefix("hr") == "/hr"
+    assert normalize_path_prefix("/hr/benefits/") == "/hr/benefits"
+    assert normalize_path_prefix("/") is None
+    assert normalize_path_prefix("") is None
+    assert normalize_path_prefix(None) is None
+
+
+def test_derive_path_prefix():
+    assert derive_path_prefix("https://www.csueastbay.edu/hr/") == "/hr"
+    assert derive_path_prefix("https://www.csueastbay.edu/hr") == "/hr"
+    # a file-looking final segment scopes to its directory
+    assert derive_path_prefix("https://www.csueastbay.edu/hr/index.html") == "/hr"
+    # bare host / root -> no constraint
+    assert derive_path_prefix("https://www.csueastbay.edu/") is None
+    assert derive_path_prefix("www.csueastbay.edu") is None
 
 
 def test_in_scope_unknown_scope_treated_as_host():

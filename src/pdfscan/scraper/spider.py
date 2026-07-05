@@ -74,14 +74,24 @@ class GenericPdfSpider(scrapy.Spider):
         return self._seed_requests()
 
     def _page_meta(self) -> dict[str, Any]:
-        meta: dict[str, Any] = {}
+        # handle_httpstatus_all lets non-2xx responses (403/404/5xx) reach parse()
+        # instead of being silently dropped by HttpErrorMiddleware, so we can record
+        # them as crawl failures for diagnostics. 3xx are still followed by
+        # RedirectMiddleware (it runs earlier), so this only surfaces real errors.
+        meta: dict[str, Any] = {"handle_httpstatus_all": True}
         if self.render_js and PageMethod is not None:
             meta["playwright"] = True
             meta["playwright_page_methods"] = [PageMethod("wait_for_load_state", self.wait_until)]
         return meta
 
     def _page_request(self, url: str, parent: str) -> scrapy.Request:
-        return scrapy.Request(url, callback=self.parse, meta=self._page_meta(), dont_filter=False)
+        return scrapy.Request(
+            url,
+            callback=self.parse,
+            errback=self._on_error,
+            meta=self._page_meta(),
+            dont_filter=False,
+        )
 
     def _url_in_scope(self, url: str) -> bool:
         return in_scope(
@@ -94,6 +104,15 @@ class GenericPdfSpider(scrapy.Spider):
     # -- parsing ----------------------------------------------------------------
     def parse(self, response):
         parent = response.url
+        status = getattr(response, "status", 200)
+        if status >= 400:
+            # A page the crawler reached but the server refused/could not serve.
+            # Record it (deduped downstream) and stop -- an error body has no links
+            # worth following, and a Cloudflare 403 here is exactly the diagnostic
+            # we want to surface to the site's hosting team.
+            yield self._failure_item(response.url, f"crawl {response.url}: HTTP {status}")
+            return
+
         content_type = response.headers.get("Content-Type", b"").decode("latin-1", "ignore").lower()
         if "text/html" not in content_type and content_type:
             return  # don't try to extract links from non-HTML responses
@@ -117,7 +136,22 @@ class GenericPdfSpider(scrapy.Spider):
                 continue
 
             if self._url_in_scope(url):
-                yield response.follow(url, callback=self.parse, meta=self._page_meta())
+                yield response.follow(
+                    url, callback=self.parse, errback=self._on_error, meta=self._page_meta()
+                )
+
+    def _on_error(self, failure):
+        """errback for transport-level failures (DNS, timeout, connection reset).
+
+        HTTP error *responses* (4xx/5xx) come back through parse() thanks to
+        handle_httpstatus_all; this handles the cases where no response arrives
+        at all. Yielding a FailureItem routes it through the item pipeline like
+        any other item.
+        """
+        request = getattr(failure, "request", None)
+        url = request.url if request is not None else "?"
+        exc = failure.value
+        yield self._failure_item(url, f"crawl {url}: {type(exc).__name__}: {exc}")
 
     # -- items ------------------------------------------------------------------
     def _pdf_item(self, url: str, parent: str, offsite: bool):
@@ -143,3 +177,8 @@ class GenericPdfSpider(scrapy.Spider):
             via_resolver=resolver_name,
             filename=None,
         )
+
+    def _failure_item(self, url: str, error_message: str):
+        from pdfscan.scraper.items import FailureItem
+
+        return FailureItem(url=url, error_message=error_message)

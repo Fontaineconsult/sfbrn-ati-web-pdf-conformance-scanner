@@ -35,9 +35,20 @@ DEFAULTS: dict[str, Any] = {
         "export_dir": "./exports",
         "verapdf_dir": "./vendor/verapdf",
     },
-    "crawl": {"default_scope": "host", "include_external_pdfs": False, "max_depth": 0},
+    "crawl": {
+        "default_scope": "host",
+        "include_external_pdfs": False,
+        "max_depth": 0,
+        # Safety caps (None = uncapped); also settable per run via --max-pages/--timeout.
+        "max_pages": None,
+        "timeout_s": None,
+    },
     "scrapy": {
-        "user_agent": "pdfscan/0.1 (+https://github.com/sfbrn/pdfscan)",
+        # Keep in sync with config/settings.yaml (which documents the rationale).
+        "user_agent": (
+            "pdfscan/0.1 (+https://github.com/sfbrn/pdfscan; "
+            "SFBRN Accessible Technology Initiative; PDF/UA accessibility scanner)"
+        ),
         "obey_robots": False,
         "download_delay": 0.5,
         "concurrent_requests": 16,
@@ -57,10 +68,11 @@ DEFAULTS: dict[str, Any] = {
         },
     },
     "verapdf": {
-        "version": "1.26.2",
+        "version": "1.30.2",
         "installer_url": "https://software.verapdf.org/releases/verapdf-installer.zip",
         "flavour": "ua1",
-        "timeout": 180,
+        "timeout": 300,
+        "ignore_profiles": "./config/ignore_profiles.yaml",
     },
     "download": {"timeout": 30, "ssl_insecure_retry": True, "max_bytes": 524288000},
     "verify": {"download_workers": 8, "batch_size": 50, "batch_timeout": 1800},

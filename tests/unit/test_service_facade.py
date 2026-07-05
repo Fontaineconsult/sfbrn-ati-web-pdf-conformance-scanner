@@ -24,6 +24,30 @@ def test_add_and_list_site(tmp_path):
     assert any(s["name"] == "hr" and s["scope"] == "host" for s in sites)
 
 
+def _site_config(svc, name):
+    from pdfscan.db.repositories import SiteRepository
+
+    with session(svc.settings.db_path) as conn:
+        return SiteRepository(conn).get_by_name(name).config
+
+
+def test_add_site_path_scope_derives_prefix_from_seed(tmp_path):
+    # scope=path with no explicit --path-prefix derives the sub-route from the seed.
+    svc = _service(tmp_path)
+    svc.add_site("eb-hr", ["https://www.csueastbay.edu/hr/"], scope="path")
+    cfg = _site_config(svc, "eb-hr")
+    assert cfg.scope == "path"
+    assert cfg.path_prefix == "/hr"
+
+
+def test_add_site_path_scope_normalizes_explicit_prefix(tmp_path):
+    svc = _service(tmp_path)
+    svc.add_site(
+        "eb-ben", ["https://www.csueastbay.edu/"], scope="path", path_prefix="/hr/benefits/"
+    )
+    assert _site_config(svc, "eb-ben").path_prefix == "/hr/benefits"
+
+
 def test_test_archive_rule(tmp_path):
     svc = _service(tmp_path)
     res = svc.test_archive_rule(
@@ -72,6 +96,78 @@ def test_status_triage_counts(tmp_path):
     assert st["good_to_go"] == 1               # tagged + 0 violations
     assert st["needs_manual_remediation"] == 1  # image-only / scanned
     assert st["fit_for_automated_tagging"] == 1  # untagged, low violations
+
+
+def test_session_overview_aggregates_every_site(tmp_path):
+    from pdfscan.db.repositories import (
+        FailureRepository,
+        PdfRepository,
+        ReportRepository,
+        SiteRepository,
+    )
+    from pdfscan.models import DiscoveredPdf, Failure, PdfReport
+
+    svc = _service(tmp_path)
+    svc.add_site("hr", ["https://hr.sfsu.edu"])
+    svc.add_site("blocked", ["https://blocked.sfsu.edu"])  # no PDFs, only a failure
+    with session(svc.settings.db_path) as conn:
+        hr = SiteRepository(conn).get_by_name("hr").id
+        blocked = SiteRepository(conn).get_by_name("blocked").id
+        pdfs = PdfRepository(conn)
+        reps = ReportRepository(conn)
+        fails = FailureRepository(conn)
+        for url, h, report in [
+            ("https://hr.sfsu.edu/good.pdf", "g", PdfReport(pdf_hash="g", violations=0, tagged=True)),
+            ("https://hr.sfsu.edu/untag.pdf", "u",
+             PdfReport(pdf_hash="u", violations=1, tagged=False)),
+        ]:
+            pid = pdfs.upsert(DiscoveredPdf(url, "https://hr.sfsu.edu/", hr))
+            pdfs.set_verified(pid, h, None)
+            reps.upsert(report)
+        # one discovered-but-unverified PDF on hr
+        pdfs.upsert(DiscoveredPdf("https://hr.sfsu.edu/pending.pdf", "https://hr.sfsu.edu/", hr))
+        fails.add(Failure(site_id=blocked, pdf_id=None,
+                          error_message="crawl https://blocked.sfsu.edu/: HTTP 403"))
+        conn.commit()
+
+    ov = svc.session_overview()
+    assert ov["site_count"] == 2
+    by = {s["site"]: s for s in ov["sites"]}
+    assert by["hr"]["discovered"] == 3 and by["hr"]["verified"] == 2
+    assert by["hr"]["good_to_go"] == 1 and by["hr"]["fit_for_automated_tagging"] == 1
+    assert by["hr"]["failures"] == 0
+    assert by["hr"]["references"] == 3  # distinct URLs, one parent each -> no inflation
+    # a site with no PDFs but a recorded failure still appears -- that's the signal
+    assert by["blocked"]["discovered"] == 0 and by["blocked"]["failures"] == 1
+    assert ov["totals"] == {
+        "discovered": 3,
+        "references": 3,
+        "verified": 2,
+        "good_to_go": 1,
+        "fit_for_automated_tagging": 1,
+        "needs_manual_remediation": 0,
+        "failures": 1,
+    }
+
+
+def test_session_overview_counts_unique_pdfs_not_references(tmp_path):
+    # A PDF linked from many pages is ONE document with many references.
+    from pdfscan.db.repositories import PdfRepository, SiteRepository
+    from pdfscan.models import DiscoveredPdf
+
+    svc = _service(tmp_path)
+    svc.add_site("hr", ["https://hr.sfsu.edu"])
+    with session(svc.settings.db_path) as conn:
+        hr = SiteRepository(conn).get_by_name("hr").id
+        pdfs = PdfRepository(conn)
+        # same PDF discovered from 3 different pages -> 3 rows, 1 unique PDF
+        for parent in ("https://hr.sfsu.edu/a", "https://hr.sfsu.edu/b", "https://hr.sfsu.edu/c"):
+            pdfs.upsert(DiscoveredPdf("https://hr.sfsu.edu/policy.pdf", parent, hr))
+        conn.commit()
+
+    by = {s["site"]: s for s in svc.session_overview()["sites"]}
+    assert by["hr"]["discovered"] == 1   # one unique document
+    assert by["hr"]["references"] == 3    # linked from three pages
 
 
 # -- ownership ----------------------------------------------------------------

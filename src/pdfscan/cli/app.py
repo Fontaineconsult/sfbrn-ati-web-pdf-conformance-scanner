@@ -13,21 +13,28 @@ from pathlib import Path
 import typer
 
 from pdfscan import __version__
+from pdfscan.cli.approvals import approvals_app
 from pdfscan.cli.archive import archive_app
 from pdfscan.cli.crawl import crawl
 from pdfscan.cli.db import db_app
+from pdfscan.cli.doc import doc_app
 from pdfscan.cli.evaluate import evaluate
 from pdfscan.cli.export import export_app
+from pdfscan.cli.failures import failures
 from pdfscan.cli.init import init
+from pdfscan.cli.outreach import outreach_app, vendor_app
 from pdfscan.cli.owner import owner_app
 from pdfscan.cli.people import people_app
 from pdfscan.cli.person import person_app, whois
 from pdfscan.cli.run import run
 from pdfscan.cli.session import session_app
 from pdfscan.cli.setup import doctor, setup_verapdf
+from pdfscan.cli.shell import shell_entry
 from pdfscan.cli.site import site_app
 from pdfscan.cli.status import check_404, rules, status
+from pdfscan.cli.triage import triage
 from pdfscan.cli.verify import verify
+from pdfscan.cli.work import check, next_task, qa_app, recheck, task_app
 from pdfscan.config import SessionError, load_settings
 
 app = typer.Typer(
@@ -45,17 +52,30 @@ app.add_typer(person_app, name="person")
 app.add_typer(people_app, name="people")
 app.add_typer(export_app, name="export")
 app.add_typer(archive_app, name="archive")
+app.add_typer(doc_app, name="doc")
+app.add_typer(task_app, name="task")
+app.add_typer(qa_app, name="qa")
+app.add_typer(outreach_app, name="outreach")
+app.add_typer(vendor_app, name="vendor")
+app.add_typer(approvals_app, name="approvals")
 app.command("init")(init)
 app.command("crawl")(crawl)
 app.command("verify")(verify)
 app.command("run")(run)
 app.command("status")(status)
+app.command("triage")(triage)
+app.command("next")(next_task)
+app.command("check")(check)
+app.command("recheck")(recheck)
+app.command("failures")(failures)
 app.command("rules")(rules)
 app.command("eval")(evaluate)
 app.command("whois")(whois)
 app.command("check-404")(check_404)
 app.command("setup-verapdf")(setup_verapdf)
 app.command("doctor")(doctor)
+# Hidden entry the per-session launcher (pdfscan-shell.cmd) invokes; not for direct use.
+app.command("_shell", hidden=True)(shell_entry)
 
 
 @app.callback()

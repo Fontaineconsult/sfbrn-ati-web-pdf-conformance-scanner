@@ -1,11 +1,19 @@
 """Configuration loading: global settings, veraPDF ignore + classification profiles."""
 
 from pdfscan.config.ignore_profiles import IgnoreProfiles, load_ignore_profiles
+from pdfscan.config.outreach import (
+    DEFAULT_TEMPLATES,
+    load_outreach_templates,
+    render_template,
+)
+from pdfscan.config.playbooks import DEFAULT_PLAYBOOKS, load_playbooks
+from pdfscan.config.policy import Policy, load_policy
 from pdfscan.config.sessions import (
     SessionError,
     SessionRecord,
     SessionRegistry,
     load_sessions,
+    write_session_launcher,
 )
 from pdfscan.config.settings import Settings, load_settings
 
@@ -14,10 +22,18 @@ __all__ = [
     "load_settings",
     "IgnoreProfiles",
     "load_ignore_profiles",
+    "Policy",
+    "load_policy",
+    "DEFAULT_PLAYBOOKS",
+    "load_playbooks",
+    "DEFAULT_TEMPLATES",
+    "load_outreach_templates",
+    "render_template",
     "SessionRegistry",
     "SessionRecord",
     "SessionError",
     "load_sessions",
+    "write_session_launcher",
     "ClassificationProfile",
     "load_classification_profile",
 ]

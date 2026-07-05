@@ -143,4 +143,4 @@ def test_classify_rows_excludes_ignored_manual_rule(conn, sample_site, tmp_path)
     rows = pdfs.export_rows(sid)
     out = classify_rows(conn, rows, ignore, DEFAULT_PROFILE)
     # 7.3 was ignored, so the doc is clean+tagged -> good_to_go (not manual)
-    assert out["https://x/a.pdf"].label is Label.good_to_go
+    assert out[("hr", "https://x/a.pdf")].label is Label.good_to_go

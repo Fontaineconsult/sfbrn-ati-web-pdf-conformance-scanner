@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import pikepdf
 
-from pdfscan.pdf.analyze import PdfAnalysis, _overlap_fraction, analyze_pdf
+from pdfscan.pdf.analyze import (
+    PdfAnalysis,
+    _check_tagged_tables,
+    _overlap_fraction,
+    _page_has_table_grid,
+    analyze_pdf,
+)
 
 _ALLOWED_TEXT_TYPES = {"Image Only", "Hybrid", "Text", None}
 
@@ -82,6 +88,124 @@ def test_blank_pdf_not_complex_graphic(tmp_path):
     result = analyze_pdf(p)
     assert result is not None
     assert result.complex_graphic is False
+
+
+# --- table detection ----------------------------------------------------------
+def _make_tagged_table_pdf(path) -> None:
+    """A minimal tagged PDF whose structure tree contains a /Table element."""
+    pdf = pikepdf.Pdf.new()
+    pdf.add_blank_page(page_size=(200, 200))
+    table = pdf.make_indirect(
+        pikepdf.Dictionary(Type=pikepdf.Name("/StructElem"), S=pikepdf.Name("/Table"))
+    )
+    doc = pdf.make_indirect(
+        pikepdf.Dictionary(Type=pikepdf.Name("/StructElem"), S=pikepdf.Name("/Document"), K=table)
+    )
+    pdf.Root.StructTreeRoot = pdf.make_indirect(
+        pikepdf.Dictionary(Type=pikepdf.Name("/StructTreeRoot"), K=doc)
+    )
+    pdf.save(path)
+    pdf.close()
+
+
+def test_tagged_table_structure_detected(tmp_path):
+    p = tmp_path / "tabled.pdf"
+    _make_tagged_table_pdf(p)
+    result = analyze_pdf(p)
+    assert result is not None
+    assert result.tagged is True
+    assert result.has_table is True
+
+
+def test_blank_pdf_has_no_table(tmp_path):
+    p = tmp_path / "blank.pdf"
+    _make_blank_pdf(p, pages=1)
+    result = analyze_pdf(p)
+    assert result is not None
+    assert result.has_table is False
+
+
+def test_check_tagged_tables_false_without_struct_tree(tmp_path):
+    p = tmp_path / "blank.pdf"
+    _make_blank_pdf(p, pages=1)
+    pdf = pikepdf.Pdf.open(p)
+    assert _check_tagged_tables(pdf) is False
+    pdf.close()
+
+
+# --- form detection -----------------------------------------------------------
+def _make_split_widget_form_pdf(path) -> None:
+    """AcroForm whose widget annotation has NO direct /FT (it is inherited from
+    the parent field) -- the case the old page-annots /FT scan missed."""
+    pdf = pikepdf.Pdf.new()
+    page = pdf.add_blank_page(page_size=(200, 200))
+    field = pdf.make_indirect(
+        pikepdf.Dictionary(FT=pikepdf.Name("/Btn"), T=pikepdf.String("choice"), Kids=pikepdf.Array())
+    )
+    widget = pdf.make_indirect(
+        pikepdf.Dictionary(
+            Type=pikepdf.Name("/Annot"),
+            Subtype=pikepdf.Name("/Widget"),
+            Rect=pikepdf.Array([0, 0, 100, 20]),
+            Parent=field,
+        )
+    )
+    field.Kids.append(widget)
+    page.Annots = pikepdf.Array([widget])
+    pdf.Root.AcroForm = pdf.make_indirect(pikepdf.Dictionary(Fields=pikepdf.Array([field])))
+    pdf.save(path)
+    pdf.close()
+
+
+def _make_xfa_form_pdf(path) -> None:
+    """An XFA (LiveCycle) form: /AcroForm has /XFA but an empty /Fields."""
+    pdf = pikepdf.Pdf.new()
+    pdf.add_blank_page(page_size=(200, 200))
+    xfa = pdf.make_stream(b"<xdp:xdp xmlns:xdp='http://ns.adobe.com/xdp/'></xdp:xdp>")
+    pdf.Root.AcroForm = pdf.make_indirect(
+        pikepdf.Dictionary(Fields=pikepdf.Array(), XFA=xfa)
+    )
+    pdf.save(path)
+    pdf.close()
+
+
+def test_split_widget_acroform_detected(tmp_path):
+    p = tmp_path / "form.pdf"
+    _make_split_widget_form_pdf(p)
+    result = analyze_pdf(p)
+    assert result is not None
+    assert result.has_form is True  # detected via /AcroForm /Fields (widget has no /FT)
+
+
+def test_xfa_form_detected(tmp_path):
+    p = tmp_path / "xfa.pdf"
+    _make_xfa_form_pdf(p)
+    result = analyze_pdf(p)
+    assert result is not None
+    assert result.has_form is True  # detected via /AcroForm /XFA
+
+
+def test_blank_pdf_has_no_form(tmp_path):
+    p = tmp_path / "blank.pdf"
+    _make_blank_pdf(p, pages=1)
+    result = analyze_pdf(p)
+    assert result is not None
+    assert result.has_form is False
+
+
+# --- ruling-line grid heuristic (untagged bordered tables) --------------------
+def test_page_has_table_grid_true_for_grid():
+    from pdfminer.layout import LTLine
+
+    page = [LTLine(1, (0, y), (100, y)) for y in (0, 30, 60)]  # 3 horizontal rules
+    page += [LTLine(1, (x, 0), (x, 60)) for x in (0, 50)]  # 2 vertical rules
+    assert _page_has_table_grid(page) is True
+
+
+def test_page_has_table_grid_false_for_single_line():
+    from pdfminer.layout import LTLine
+
+    assert _page_has_table_grid([LTLine(1, (0, 0), (100, 0))]) is False
 
 
 # --- _overlap_fraction geometry (the core of complex_graphic) -----------------

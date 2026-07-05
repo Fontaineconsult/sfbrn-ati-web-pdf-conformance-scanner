@@ -1,6 +1,13 @@
 """Thin data-access layer: one repository per aggregate."""
 
+from pdfscan.db.repositories.approvals import ApprovalRepository
+from pdfscan.db.repositories.documents import (
+    ChecklistRepository,
+    DocumentRepository,
+    EventRepository,
+)
 from pdfscan.db.repositories.failures import FailureRepository
+from pdfscan.db.repositories.outreach import OutreachRepository
 from pdfscan.db.repositories.owners import PersonRepository, SiteOwnerRepository
 from pdfscan.db.repositories.pdfs import PdfRepository
 from pdfscan.db.repositories.reports import ReportRepository
@@ -13,4 +20,9 @@ __all__ = [
     "FailureRepository",
     "SiteOwnerRepository",
     "PersonRepository",
+    "DocumentRepository",
+    "EventRepository",
+    "ChecklistRepository",
+    "OutreachRepository",
+    "ApprovalRepository",
 ]

@@ -13,3 +13,17 @@ class PdfItem(scrapy.Item):
     offsite = scrapy.Field()
     via_resolver = scrapy.Field()
     filename = scrapy.Field()
+
+
+class FailureItem(scrapy.Item):
+    """A crawl-time failure to record for diagnostics.
+
+    Emitted by the spider for non-2xx page responses (403/404/5xx) and for
+    network/transport errors (DNS, timeouts, connection resets). The pipeline
+    persists these as ``failure`` rows so ``pdfscan failures`` can report why a
+    crawl found nothing (e.g. a Cloudflare 403 on the seed). ``error_message``
+    is the human-readable diagnostic; ``url`` is used to dedup within a run.
+    """
+
+    url = scrapy.Field()
+    error_message = scrapy.Field()

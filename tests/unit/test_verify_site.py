@@ -95,3 +95,54 @@ def test_verify_site_dedup_reuse_failures_and_counts(conn, tmp_path, monkeypatch
     # content-addressed remediation copies exist, one per unique hash.
     saved = list((tmp_path / "remediation" / "t").glob("*.pdf"))
     assert len(saved) == 2
+
+
+def test_verify_site_flags_404_urls(conn, tmp_path, monkeypatch):
+    """A 404 during verify sets pdf_404 so future runs skip the dead URL."""
+    from types import SimpleNamespace
+
+    import requests
+
+    def _dl_404(url, dest, *, timeout=30, max_bytes=None, ssl_insecure_retry=True):
+        raise requests.HTTPError(
+            "404 Client Error", response=SimpleNamespace(status_code=404)
+        )
+
+    monkeypatch.setattr(verify_mod, "download_to_file", _dl_404)
+
+    sid = SiteRepository(conn).add(
+        Site(id=None, name="dead", config=SiteConfig(seeds=["https://x"]))
+    )
+    pdfs = PdfRepository(conn)
+    pdfs.upsert(DiscoveredPdf("https://x/dead.pdf", PARENT, sid))
+
+    ignore = IgnoreProfiles(ignore={}, immediate_failures={})
+    counts = verify_site(
+        conn, pdfs.list_unverified(sid), _settings(tmp_path), "verapdf-cmd", ignore,
+        site_name="dead", storage_template=DEFAULTS["storage"]["template"],
+    )
+
+    assert counts == {"verified": 0, "reused": 0, "failed": 1}
+    assert pdfs.list_by_site(sid)[0].pdf_404 is True
+    assert pdfs.list_unverified(sid) == []  # not retried on the next run
+
+
+def test_verify_site_non_404_error_stays_retryable(conn, tmp_path, monkeypatch):
+    """Transient download errors do NOT set pdf_404; the row stays eligible."""
+    monkeypatch.setattr(verify_mod, "download_to_file", _fake_download)
+
+    sid = SiteRepository(conn).add(
+        Site(id=None, name="flaky", config=SiteConfig(seeds=["https://x"]))
+    )
+    pdfs = PdfRepository(conn)
+    pdfs.upsert(DiscoveredPdf(BOOM, PARENT, sid))
+
+    ignore = IgnoreProfiles(ignore={}, immediate_failures={})
+    counts = verify_site(
+        conn, pdfs.list_unverified(sid), _settings(tmp_path), "verapdf-cmd", ignore,
+        site_name="flaky", storage_template=DEFAULTS["storage"]["template"],
+    )
+
+    assert counts == {"verified": 0, "reused": 0, "failed": 1}
+    assert pdfs.list_by_site(sid)[0].pdf_404 is False
+    assert len(pdfs.list_unverified(sid)) == 1  # still eligible next run

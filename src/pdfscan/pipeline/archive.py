@@ -59,11 +59,12 @@ def is_archived(url: str, rules: ArchiveRules) -> bool:
 
 
 def apply_archive_flags(conn: sqlite3.Connection, site_id: int, rules: ArchiveRules) -> int:
-    """Flag matching PDFs as archived. Returns the number newly/again flagged."""
+    """Flag matching PDFs as archived. Returns the number of unique PDFs flagged
+    (every reference row of a matching URL gets the flag)."""
     pdfs = PdfRepository(conn)
-    flagged = 0
+    flagged: set[str] = set()
     for pdf in pdfs.list_by_site(site_id):
         if is_archived(pdf.pdf_url, rules):
             pdfs.set_archived(pdf.id, True)
-            flagged += 1
-    return flagged
+            flagged.add(pdf.pdf_url)
+    return len(flagged)

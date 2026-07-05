@@ -8,7 +8,7 @@ from pdfscan.config import Settings
 from pdfscan.db import session
 from pdfscan.db.repositories import PdfRepository, SiteOwnerRepository, SiteRepository
 from pdfscan.models import Site, SiteConfig
-from pdfscan.utils.urls import ensure_scheme, host_of
+from pdfscan.utils.urls import derive_path_prefix, ensure_scheme, host_of, normalize_path_prefix
 
 site_app = typer.Typer(help="Manage sites to scan.", no_args_is_help=True)
 
@@ -35,7 +35,9 @@ def site_add(
     include_offsite_pdfs: bool = typer.Option(
         False, "--include-offsite-pdfs/--no-include-offsite-pdfs"
     ),
-    path_prefix: str | None = typer.Option(None, "--path-prefix", help="For scope=path."),
+    path_prefix: str | None = typer.Option(
+        None, "--path-prefix", help="For scope=path; defaults to the seed's folder (e.g. /hr)."
+    ),
     storage_template: str | None = typer.Option(None, "--storage-template"),
     owner: str | None = typer.Option(None, "--owner", help="Owner key (responsible org group)."),
     notes: str | None = typer.Option(None, "--notes"),
@@ -47,6 +49,11 @@ def site_add(
     if not seeds:
         raise typer.BadParameter("at least one non-empty --seed URL is required")
     allowed = list(host) if host else [h for h in (host_of(s) for s in seeds) if h]
+    # Path scope = "anything under this sub-route": normalize an explicit prefix,
+    # else derive it from the seed's own folder (so `--scope path` alone works).
+    path_prefix = normalize_path_prefix(path_prefix)
+    if scope == "path" and not path_prefix:
+        path_prefix = derive_path_prefix(seeds[0])
     cfg = SiteConfig(
         seeds=list(seeds),
         allowed_hosts=allowed,
@@ -72,8 +79,10 @@ def site_add(
             else:
                 SiteRepository(conn).set_owner(name, o.id)
                 owner_msg = f"; owner={owner}"
+    scope_msg = f" path_prefix={cfg.path_prefix}" if scope == "path" else ""
     typer.echo(
-        f"Saved site '{name}' (id={sid}); scope={scope} depth={depth} seeds={seeds}{owner_msg}"
+        f"Saved site '{name}' (id={sid}); scope={scope}{scope_msg} depth={depth} "
+        f"seeds={seeds}{owner_msg}"
     )
 
 
@@ -88,7 +97,7 @@ def site_list(ctx: typer.Context) -> None:
             typer.echo("No sites configured. Add one with: pdfscan site add <name> --seed <url>")
             return
         for s in sites:
-            n = len(pdfs.list_by_site(s.id))
+            n = pdfs.count_unique(s.id)
             flag = "" if s.enabled else " (disabled)"
             typer.echo(f"{s.name}{flag}: scope={s.config.scope} depth={s.config.max_depth} pdfs={n}")
 
@@ -105,6 +114,7 @@ def site_show(ctx: typer.Context, name: str) -> None:
             else None
         )
     if not site:
+        typer.echo(f"No such site '{name}'.")
         raise typer.Exit(code=1)
     typer.echo(f"name: {site.name}")
     typer.echo(f"enabled: {site.enabled}")

@@ -11,7 +11,13 @@ from pdfscan.utils.logging import get_logger
 
 _log = get_logger("pdfscan.http")
 
-DEFAULT_USER_AGENT = "pdfscan/0.1"
+# Honest, identifiable scanner UA used for PDF downloads and resolver fetches.
+# Kept in sync with scrapy.user_agent in config/settings.yaml so crawl and download
+# present the same identity -- the token a site operator allowlists.
+DEFAULT_USER_AGENT = (
+    "pdfscan/0.1 (+https://github.com/sfbrn/pdfscan; "
+    "SFBRN Accessible Technology Initiative; PDF/UA accessibility scanner)"
+)
 
 
 def build_session(user_agent: str = DEFAULT_USER_AGENT) -> requests.Session:

@@ -22,6 +22,11 @@ def run(
     no_archive: bool = typer.Option(False, "--no-archive"),
     do_404: bool = typer.Option(False, "--check-404", help="Also refresh 404 status."),
     export: list[str] = typer.Option(None, "--export", help="csv|json|excel|html (repeatable)."),
+    with_files: bool = typer.Option(
+        False,
+        "--with-files/--no-files",
+        help="With --export html: copy needs-remediation PDFs beside the report and link them.",
+    ),
     depth: int | None = typer.Option(None, "--depth"),
     render: bool | None = typer.Option(None, "--render/--no-render"),
     include_offsite_pdfs: bool | None = typer.Option(
@@ -60,5 +65,6 @@ def run(
         verify_limit=limit,
         overrides=overrides or None,
         exports=list(export) if export else None,
+        with_files=with_files,
     )
     typer.echo(json.dumps(result, indent=2))

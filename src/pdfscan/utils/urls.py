@@ -68,6 +68,48 @@ def is_pdf_url(url: str) -> bool:
     return path.lower().endswith(".pdf")
 
 
+def normalize_path_prefix(prefix: str | None) -> str | None:
+    """Canonicalize a path-scope prefix to a leading-slash, no-trailing-slash base.
+
+    ``"/hr/"`` -> ``"/hr"``, ``"hr"`` -> ``"/hr"``, ``"/hr/benefits/"`` ->
+    ``"/hr/benefits"``. ``""``/``"/"``/``None`` -> ``None`` (no path constraint).
+    """
+    if not prefix:
+        return None
+    base = "/" + prefix.strip().strip("/")
+    return base if base != "/" else None
+
+
+def derive_path_prefix(seed: str) -> str | None:
+    """Infer a path-scope prefix from a seed URL's own path.
+
+    ``https://h/hr/`` and ``https://h/hr`` both yield ``"/hr"``; a file-looking
+    final segment uses its directory (``/hr/index.html`` -> ``"/hr"``); a bare
+    host or root seed yields ``None`` (no constraint). Lets ``--scope path`` mean
+    "anything under the seed's folder" without a separate ``--path-prefix``.
+    """
+    path = urlsplit(ensure_scheme(seed)).path
+    if not path or path == "/":
+        return None
+    last = path.rsplit("/", 1)[-1]
+    if "." in last:  # a file (e.g. index.html) -> scope to its directory
+        path = path[: len(path) - len(last)]
+    return normalize_path_prefix(path)
+
+
+def _path_in_prefix(path: str, prefix: str) -> bool:
+    """Segment-boundary-aware prefix match.
+
+    ``/hr`` matches the section landing page (``/hr``), its slash form (``/hr/``),
+    and anything beneath (``/hr/benefits``) -- but not a sibling that merely shares
+    a string prefix (``/hrtest``). Accepts the prefix in any slash form.
+    """
+    base = normalize_path_prefix(prefix)
+    if base is None:  # no real constraint
+        return True
+    return path == base or path.startswith(base + "/")
+
+
 def in_scope(
     url: str,
     *,
@@ -81,7 +123,8 @@ def in_scope(
       - ``host``:      host equals one of the seed hosts exactly.
       - ``subdomain``: host equals a seed host or ends with ``"." + seed_host``.
       - ``domain``:    registrable domain equals that of some seed host.
-      - ``path``:      same as ``host`` AND path starts with ``path_prefix`` (if given).
+      - ``path``:      same host as a seed AND the path is within ``path_prefix``
+                       (segment-aware; a missing prefix means no path constraint).
     Unknown scopes are treated as ``host``.
     """
     host = host_of(url)
@@ -97,9 +140,9 @@ def in_scope(
     if scope == "path":
         if host not in hosts:
             return False
-        if path_prefix is None:
+        if not path_prefix:
             return True
-        return urlsplit(url).path.startswith(path_prefix)
+        return _path_in_prefix(urlsplit(url).path, path_prefix)
 
     # "host" and any unknown scope.
     return host in hosts

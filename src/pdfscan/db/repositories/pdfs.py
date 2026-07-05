@@ -54,6 +54,18 @@ class PdfRepository(BaseRepository):
         row = self.conn.execute("SELECT * FROM pdf_files WHERE id = ?", (pdf_id,)).fetchone()
         return _row_to_pdf(row) if row else None
 
+    def count_unique(self, site_id: int, include_removed: bool = False) -> int:
+        """Distinct ``pdf_url`` count -- unique documents, not per-reference rows.
+
+        ``pdf_files`` stores one row per (pdf_url, parent_url) reference by
+        design; use this (never ``len(list_by_site(...))``) wherever a "how many
+        PDFs" number is reported.
+        """
+        sql = "SELECT COUNT(DISTINCT pdf_url) FROM pdf_files WHERE site_id = ?"
+        if not include_removed:
+            sql += " AND removed = 0"
+        return int(self.conn.execute(sql, (site_id,)).fetchone()[0])
+
     def list_by_site(self, site_id: int, include_removed: bool = False) -> list[PdfFile]:
         sql = "SELECT * FROM pdf_files WHERE site_id = ?"
         if not include_removed:
@@ -110,7 +122,7 @@ class PdfRepository(BaseRepository):
                    f.pdf_404, f.parent_404, f.file_hash,
                    r.violations, r.failed_checks, r.tagged, r.image_only,
                    r.text_type, r.title_set, r.language_set, r.page_count, r.has_form,
-                   r.complex_graphic,
+                   r.complex_graphic, r.has_table,
                    o.key AS owner,
                    (SELECT group_concat(p.email, '; ')
                       FROM person p

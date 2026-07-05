@@ -45,6 +45,38 @@ over `pdfscan.service.ScannerService`.
   under one folder anywhere on disk — each audit a self-contained workspace with
   its own database. Or relocate piecemeal with `--output-root` / per-output flags.
 
+**Remediation lifecycle (Phase 1)**
+- Every unique PDF becomes a **lifecycle document** with a status, an auditable
+  history, and a read-time **priority score** (`config/policy.yaml`).
+- `pdfscan triage <site>` walks the ADA Title II decision tree per document
+  (remove / convert to HTML / rebuild form / fix at source / archive-exempt /
+  remediate / accommodate); `--auto` stages rule-based proposals (dead links,
+  archive candidates) for one-confirm batching.
+- **Worker queue (Phase 2):** `pdfscan next --me <email>` claims the top-priority
+  document and prints a task card with a per-type playbook checklist (standard /
+  scan+OCR / forms / tables); `pdfscan check` walks the acceptance checklist
+  (every item yes/N.A. or it blocks); `pdfscan task verify --file <edited.pdf>`
+  is the machine gate (veraPDF + classifier must pass). `pdfscan qa next|pass|fail`
+  reviews with a four-eyes rule (QA ≠ worker).
+- **Closed loop:** `verified`, `compliant`, `confirmed_*` states are entered only
+  on scanner evidence — `pdfscan recheck <site>` confirms removals via HTTP and
+  republished/replaced files by re-downloading and re-verifying the live URL
+  (and voids an archive exemption if an "unmodified" file's content hash drifts).
+- **Owner outreach (Phase 3):** `pdfscan outreach draft <template> --site S --docs 1,2`
+  renders a message to the responsible contact (templates: replace_request /
+  reminder / escalation / removal_confirm — customizable via
+  `config/outreach_templates.yaml`); you email it, `outreach send` logs the touch
+  and starts the follow-up clock; `outreach due` is the daily chase list;
+  `outreach escalate` re-addresses a silent thread to a manager. Log-only — no
+  SMTP. `pdfscan vendor bundle` packages vendor-routed documents for hand-off.
+- **AI-agent drivable (Phase 4):** the MCP server mirrors the entire CLI —
+  an agent can triage, work the queue, QA, draft outreach, and recheck. Outward
+  and bulk actions are two-phase: the agent stages them and you execute with
+  `pdfscan approvals list|approve|reject`; every action is audit-logged with
+  the agent identity and the authorizing human.
+- Inspect with `pdfscan doc list|show|board`, manage with `pdfscan doc set|advance`.
+  Design + roadmap: `docs/lifecycle-design.md`.
+
 **Outputs**
 - Exports: **CSV / JSON / Excel / HTML** (the HTML report is status-demarcated
   for sharing). Coverage summary or rich per-PDF table via `pdfscan status`.
@@ -113,13 +145,22 @@ pdfscan crawl hr                                  # discover PDFs
 pdfscan verify hr                                 # download + veraPDF + analyze + save copies
 pdfscan status hr                                 # coverage + triage summary
 pdfscan export html hr --out hr.html              # shareable report
+pdfscan export html hr --out hr.html --with-files # …plus an hr_files/ folder of linked PDFs
 ```
 
 Or run the whole pipeline at once:
 
 ```powershell
 pdfscan run hr --export html --export csv         # crawl → verify → archive → export
+pdfscan run hr --export html --with-files         # …and bundle + link the remediation files
 ```
+
+`--with-files` (on the `html` export only) copies the **needs-remediation** PDFs
+into a human-named `<site>_files/` folder next to the report and adds a per-row
+"Open saved copy" link plus a one-click "open folder" link. Links are relative,
+so they resolve when the report is opened from disk — keep the report and its
+`*_files/` folder together (e.g. zip both to share). They don't resolve when the
+report is served over `http(s)://` or opened inside an email client.
 
 ---
 
@@ -211,7 +252,7 @@ host(s); defaults to seed hosts), `--scope host|subdomain|domain|path`,
 |---|---|
 | `crawl NAME` | Discover PDFs. Run-only overrides: `--render`, `--obey-robots`, `--delay`, `--concurrency`, `--depth`, `--include-offsite-pdfs`, `--max-pages N`, `--timeout S` |
 | `verify NAME` | Download + veraPDF + analyze. `--refresh` (re-verify reported PDFs), `--limit N`, `--save/--no-save` |
-| `run NAME` | Full pipeline. `--no-crawl`, `--no-verify`, `--no-archive`, `--check-404`, `--export csv\|json\|excel\|html` (repeatable), plus the `crawl`/`verify` overrides + `--limit` |
+| `run NAME` | Full pipeline. `--no-crawl`, `--no-verify`, `--no-archive`, `--check-404`, `--export csv\|json\|excel\|html` (repeatable), `--with-files` (bundle + link the html report's PDFs), plus the `crawl`/`verify` overrides + `--limit` |
 | `status NAME` | Summary, or `--table/-t` for a per-PDF table. `--filter/-f`, `--sort url\|violations`, `--limit/-n` |
 | `rules NAME URL` | veraPDF per-rule results for PDFs whose URL contains `URL`. `--limit/-n` |
 | `check-404 NAME` | Refresh dead-link (404) status for PDFs + parent pages |
@@ -223,6 +264,7 @@ host(s); defaults to seed hosts), `--scope host|subdomain|domain|path`,
 | Command | What it does |
 |---|---|
 | `export csv\|json\|excel\|html [SITE] --out/-o PATH [--all]` | Write a report for one site (or `--all` sites) |
+| `export html [SITE] --out PATH --with-files` | …and copy the needs-remediation PDFs into a `<site>_files/` folder linked from each row |
 
 ### Archive heuristics — `pdfscan archive`
 | Command | What it does |
@@ -257,7 +299,9 @@ host(s); defaults to seed hosts), `--scope host|subdomain|domain|path`,
   acrobat-safe ignore profile is applied).
 - **title_set / language_set / page_count / has_form** — metadata + content signals.
 - **offsite / via_resolver / archived / 404** — crawl provenance and link health.
-- **local_path** — the saved remediation copy (under `remediation/<site>/…`).
+- **local_path** — the saved remediation copy (under `remediation/<site>/…`); the
+  `html --with-files` export copies the needs-remediation ones into a human-named
+  folder and links them from the report.
 
 Each PDF's **remediation class** is derived from those signals:
 
@@ -319,8 +363,9 @@ is identical across CLI, MCP, and Skill.
 }
 ```
 
-The server auto-migrates the database on start and exposes **29 tools**, including:
-`doctor`, `db_status`, `output_paths`, `setup_verapdf`, `list_sites`, `add_site`,
+The server auto-migrates the database on start and exposes **one tool per
+ScannerService operation**, including:
+`doctor`, `db_status`, `output_paths`, `setup_verapdf`, `quickstart`, `list_sites`, `add_site`,
 `remove_site`, `site_status`, `pdf_rules`, `crawl_site`, `verify_site`,
 `run_pipeline`, `export_results`, `archive_site`, `check_404`,
 `test_archive_rule`, `evaluate_classifier`, and the ownership tools (`list_owners`,

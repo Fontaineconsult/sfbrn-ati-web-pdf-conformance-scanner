@@ -105,6 +105,14 @@ class PersonRepository(BaseRepository):
         ).fetchone()
         return _row_to_person(row) if row else None
 
+    def get_by_email(self, email: str) -> Person | None:
+        """Look up by email -- the primary human identity for lifecycle
+        assignment (assignees, QA reviewers, event actors)."""
+        row = self.conn.execute(
+            "SELECT * FROM person WHERE email = ? COLLATE NOCASE", (email,)
+        ).fetchone()
+        return _row_to_person(row) if row else None
+
     def list(self) -> list[Person]:
         rows = self.conn.execute("SELECT * FROM person ORDER BY full_name").fetchall()
         return [_row_to_person(r) for r in rows]

@@ -9,6 +9,7 @@ from pdfscan.cli.status import (
     _deschemed,
     _has_issue,
     _is_verified,
+    _ov_cell,
     _sort_rows,
     _text_type_cell,
 )
@@ -160,3 +161,14 @@ def test_text_type_cell_marks_diagnostic_disagreement():
 
 def test_text_type_cell_none_is_dash():
     assert _text_type_cell(None, False) == "[dim]-[/]"
+
+
+# --- session-overview cell ----------------------------------------------------
+def test_ov_cell_zero_is_dim_dash_regardless_of_style():
+    assert _ov_cell(0) == "[dim]-[/]"
+    assert _ov_cell(0, "red") == "[dim]-[/]"
+
+
+def test_ov_cell_nonzero_applies_style():
+    assert _ov_cell(5) == "5"
+    assert _ov_cell(5, "green") == "[green]5[/]"

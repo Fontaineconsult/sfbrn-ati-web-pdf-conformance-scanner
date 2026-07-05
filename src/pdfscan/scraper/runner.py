@@ -42,10 +42,17 @@ def crawl_site(
     )
     process.start()  # blocks until finished
 
+    # Register newly discovered PDFs as lifecycle documents (status upgrades and
+    # classification happen after verify; this just makes the work items exist).
+    from pdfscan.lifecycle import sync_site_documents
+
+    with session(settings.db_path) as conn:
+        sync_site_documents(conn, site.id, settings)
+
     after = _pdf_count(settings, site.id)
     return {"total": after, "new": max(0, after - before)}
 
 
 def _pdf_count(settings: Settings, site_id: int) -> int:
     with session(settings.db_path) as conn:
-        return len(PdfRepository(conn).list_by_site(site_id))
+        return PdfRepository(conn).count_unique(site_id)

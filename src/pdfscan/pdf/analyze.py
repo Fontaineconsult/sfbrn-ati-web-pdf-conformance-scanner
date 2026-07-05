@@ -12,12 +12,25 @@ from pathlib import Path
 
 import pikepdf
 from pdfminer import high_level
-from pdfminer.layout import LTFigure, LTImage, LTTextContainer
+from pdfminer.layout import LTFigure, LTImage, LTLine, LTRect, LTTextContainer
 
 # Cap how many pages we run pdfminer layout analysis over. pdfminer page
 # analysis is expensive; sampling the first N pages keeps analysis bounded
 # while still being representative for text-vs-image classification.
 _MAX_PAGES_FOR_TEXT_ANALYSIS = 25
+
+# Table detection. A bound on how many structure-tree nodes we walk looking for a
+# tagged ``/Table`` element (structure trees can be large; this keeps it cheap).
+_MAX_STRUCT_NODES = 20000
+# Ruling-line heuristic for *untagged* bordered tables: a "rule" is a long, thin
+# line/rect. A page is judged to hold a grid when it has enough horizontal and
+# vertical rules to form one. Conservative to limit false positives; borderless
+# (whitespace-aligned) tables and tables inside scanned/image-only pages are not
+# detectable this way and will be missed.
+_RULE_MIN_LEN = 24.0  # a rule must span at least this many points
+_RULE_MAX_THICK = 2.5  # ...and be no thicker than this in its short dimension
+_GRID_MIN_HORIZONTAL = 3  # >= 3 horizontal rules (>= 2 rows) ...
+_GRID_MIN_VERTICAL = 2  # ...and >= 2 vertical rules (>= 1 column boundary) -> grid
 
 # A figure (image) is treated as a full-page "image of text" when its area is
 # within this fraction band of the page area.
@@ -53,6 +66,11 @@ class PdfAnalysis:
             sampled page (a chart/infographic with embedded labels). A heuristic
             "needs manual remediation" hint; may false-positive on watermarks or
             banner text.
+        has_table: Document contains a table -- either a tagged ``/Table``
+            structure element (authoritative) or a ruling-line grid detected on a
+            sampled page (heuristic, for untagged bordered tables). Borderless
+            (whitespace-aligned) tables and tables on scanned/image-only pages
+            cannot be detected and are reported as ``False``.
     """
 
     tagged: bool
@@ -62,6 +80,7 @@ class PdfAnalysis:
     language_set: bool
     page_count: int | None
     complex_graphic: bool = False
+    has_table: bool = False
 
 
 def analyze_pdf(pdf_path: str | Path) -> PdfAnalysis | None:
@@ -79,15 +98,17 @@ def analyze_pdf(pdf_path: str | Path) -> PdfAnalysis | None:
         page_count = len(pdf.pages)
         tagged = _check_if_tagged(pdf)
         has_form = _check_for_forms(pdf)
+        tagged_table = _check_tagged_tables(pdf)
         title_set, language_set = _check_metadata(pdf)
     except Exception:  # noqa: BLE001 - defensive: never raise on a bad PDF
         return None
     finally:
         pdf.close()
 
-    # Text-type + complex-graphic analysis is a separate (best-effort) pdfminer
-    # pass. Failures here should not invalidate the structural results above.
-    text_type, complex_graphic = _analyze_pages(pdf_path)
+    # Text-type + complex-graphic + visual-table analysis is a separate
+    # (best-effort) pdfminer pass. Failures here should not invalidate the
+    # structural results above.
+    text_type, complex_graphic, visual_table = _analyze_pages(pdf_path)
 
     return PdfAnalysis(
         tagged=tagged,
@@ -97,6 +118,7 @@ def analyze_pdf(pdf_path: str | Path) -> PdfAnalysis | None:
         language_set=language_set,
         page_count=page_count,
         complex_graphic=complex_graphic,
+        has_table=tagged_table or visual_table,
     )
 
 
@@ -121,22 +143,84 @@ def _check_if_tagged(pdf: pikepdf.Pdf) -> bool:
 
 
 def _check_for_forms(pdf: pikepdf.Pdf) -> bool:
-    """Return True if any page has a form-field annotation (``/FT``).
+    """Return True if the document contains interactive form fields.
 
-    Mirrors the original ``check_for_forms``: walks each page's ``/Annots``
-    looking for an annotation carrying a field-type key, which indicates an
-    AcroForm widget.
+    Checks the authoritative sources first -- the catalog ``/AcroForm``:
+      * a non-empty ``/Fields`` array (covers split field/widget forms such as
+        radio/checkbox groups, where the widget annotations carry no ``/FT`` of
+        their own because it is inherited from the parent field), and
+      * ``/XFA`` (an XFA / LiveCycle dynamic form).
+    Falls back to scanning page ``/Annots`` for a field-type (``/FT``) or a
+    ``/Widget`` annotation, catching merged field/widget AcroForms even if the
+    ``/AcroForm`` entry is absent or malformed.
     """
+    acro = pdf.Root.get("/AcroForm")
+    if acro is not None:
+        try:
+            fields = acro.get("/Fields")
+            if fields is not None and len(fields) > 0:
+                return True
+            if acro.get("/XFA") is not None:
+                return True
+        except (TypeError, AttributeError):
+            pass
+
     for page in pdf.pages:
-        if "/Annots" not in page:
+        annots = page.get("/Annots")
+        if annots is None:
             continue
-        annots = page["/Annots"]
         try:
             for annot in annots:
-                if "/FT" in annot:
+                if "/FT" in annot or str(annot.get("/Subtype")) == "/Widget":
                     return True
         except (TypeError, AttributeError):
             continue
+    return False
+
+
+def _check_tagged_tables(pdf: pikepdf.Pdf) -> bool:
+    """Return True if the structure tree contains a ``/Table`` element.
+
+    Walks ``/StructTreeRoot`` iteratively (bounded by ``_MAX_STRUCT_NODES``),
+    descending through structure-element kids (``/K``), and returns True as soon
+    as an element's structure type (``/S``) is ``/Table``. Untagged PDFs have no
+    structure tree and return False (the ruling-line heuristic covers those).
+    """
+    root = pdf.Root.get("/StructTreeRoot")
+    if root is None:
+        return False
+    stack: list = [root]
+    seen: set[int] = set()
+    visited = 0
+    while stack and visited < _MAX_STRUCT_NODES:
+        node = stack.pop()
+        if not isinstance(node, pikepdf.Dictionary):
+            continue
+        marker = id(node)
+        try:
+            og = node.objgen  # stable identity for indirect objects (avoid cycles)
+            if og != (0, 0):
+                marker = hash(og)
+        except Exception:  # noqa: BLE001 - direct objects have no objgen
+            pass
+        if marker in seen:
+            continue
+        seen.add(marker)
+        visited += 1
+        try:
+            if str(node.get("/S")) == "/Table":
+                return True
+        except Exception:  # noqa: BLE001 - odd/malformed nodes
+            pass
+        try:
+            kids = node.get("/K")
+        except Exception:  # noqa: BLE001
+            kids = None
+        if kids is None:
+            continue
+        for kid in kids if isinstance(kids, pikepdf.Array) else [kids]:
+            if isinstance(kid, pikepdf.Dictionary):
+                stack.append(kid)
     return False
 
 
@@ -251,19 +335,44 @@ def _page_has_overlapping_image_text(page) -> bool:
     )
 
 
-def _analyze_pages(pdf_path: str | Path) -> tuple[str | None, bool]:
-    """Single pdfminer pass returning ``(text_type, complex_graphic)``.
+def _page_has_table_grid(page) -> bool:
+    """True if a page's ruling lines form a table-like grid.
+
+    Counts long, thin lines/rects as horizontal or vertical "rules" and reports a
+    grid when there are enough of each (``_GRID_MIN_HORIZONTAL`` /
+    ``_GRID_MIN_VERTICAL``). Catches bordered tables in untagged PDFs; misses
+    borderless ones (no rules to see).
+    """
+    horizontal = 0
+    vertical = 0
+    for item in page:
+        if not isinstance(item, LTLine | LTRect):
+            continue
+        w = abs(item.x1 - item.x0)
+        h = abs(item.y1 - item.y0)
+        if w >= _RULE_MIN_LEN and h <= _RULE_MAX_THICK:
+            horizontal += 1
+        elif h >= _RULE_MIN_LEN and w <= _RULE_MAX_THICK:
+            vertical += 1
+    return horizontal >= _GRID_MIN_HORIZONTAL and vertical >= _GRID_MIN_VERTICAL
+
+
+def _analyze_pages(pdf_path: str | Path) -> tuple[str | None, bool, bool]:
+    """Single pdfminer pass returning ``(text_type, complex_graphic, has_table)``.
 
     ``text_type`` is a diagnostic content heuristic (NOT authoritative -- veraPDF
     clause 7.1/3 ``image_only`` is): ``"Hybrid"`` (full-page images + text),
     ``"Text"``, ``"Image Only"``, or ``None`` (blank). ``complex_graphic`` is
     True if any sampled page has a substantial image overlapped by text.
+    ``has_table`` is True if any sampled page shows a ruling-line grid (untagged
+    bordered tables); tagged ``/Table`` structure is detected separately.
 
     Only the first ``_MAX_PAGES_FOR_TEXT_ANALYSIS`` pages are inspected.
     """
     image_pages = 0
     text_pages = 0
     complex_graphic = False
+    has_table = False
 
     try:
         pages = high_level.extract_pages(str(pdf_path))
@@ -276,8 +385,10 @@ def _analyze_pages(pdf_path: str | Path) -> tuple[str | None, bool]:
                 text_pages += 1
             if not complex_graphic and _page_has_overlapping_image_text(page):
                 complex_graphic = True
+            if not has_table and _page_has_table_grid(page):
+                has_table = True
     except Exception:  # noqa: BLE001 - pdfminer can choke on odd PDFs
-        return None, False
+        return None, False, False
 
     if image_pages > 0 and text_pages > 0:
         text_type = "Hybrid"
@@ -287,4 +398,4 @@ def _analyze_pages(pdf_path: str | Path) -> tuple[str | None, bool]:
         text_type = "Image Only"
     else:
         text_type = None
-    return text_type, complex_graphic
+    return text_type, complex_graphic, has_table

@@ -24,6 +24,7 @@ class PdfReport:
     page_count: int | None = None
     has_form: bool = False
     complex_graphic: bool = False
+    has_table: bool = False
     id: int | None = None
     created_at: str | None = None
 

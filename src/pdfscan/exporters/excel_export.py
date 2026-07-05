@@ -18,7 +18,7 @@ def export_excel(rows: list[dict], out_path: str | os.PathLike) -> Path:
     ws.title = "PDFs"
     ws.append(COLUMNS)
     for row in rows:
-        ws.append([_cell(row.get(col)) for col in COLUMNS])
+        ws.append([row.get(col) for col in COLUMNS])
 
     ws.freeze_panes = "A2"
     for idx, col in enumerate(COLUMNS, start=1):
@@ -29,11 +29,3 @@ def export_excel(rows: list[dict], out_path: str | os.PathLike) -> Path:
 
     wb.save(out)
     return out
-
-
-def _cell(value):
-    if isinstance(value, bool):
-        return value
-    if value is None:
-        return None
-    return value

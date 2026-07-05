@@ -42,6 +42,28 @@ def migrate(conn: sqlite3.Connection) -> int:
                 "ALTER TABLE site ADD COLUMN owner_id INTEGER "
                 "REFERENCES site_owner(id) ON DELETE SET NULL"
             )
+    # v5 adds pdf_report.has_table (tables detected structurally / heuristically).
+    if version < 5:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(pdf_report)")]
+        if "has_table" not in cols:
+            conn.execute(
+                "ALTER TABLE pdf_report ADD COLUMN has_table INTEGER NOT NULL DEFAULT 0"
+            )
+    # v6 adds the failure(site_id) index (created by create_all above via
+    # CREATE INDEX IF NOT EXISTS -- nothing further to do here).
+    # v7 adds the remediation-lifecycle tables (document, event) -- both created
+    # by create_all above (CREATE TABLE IF NOT EXISTS); nothing further to do here.
+    # v8 adds the work-queue columns on document (worked_by/qa_by/remediated_hash)
+    # and the checklist_item table (created by create_all above).
+    if version < 8:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(document)")]
+        for col in ("worked_by", "qa_by", "remediated_hash"):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE document ADD COLUMN {col} TEXT")
+    # v9 adds the outreach tables (outreach_thread/outreach_message/
+    # thread_document) -- created by create_all above; nothing further here.
+    # v10 adds pending_approval (two-phase agent actions) -- created by
+    # create_all above; nothing further here.
     if version != SCHEMA_VERSION:
         conn.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION,))
         version = SCHEMA_VERSION

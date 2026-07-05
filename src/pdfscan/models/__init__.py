@@ -1,5 +1,11 @@
 """Domain models (plain dataclasses) shared across all layers."""
 
+from pdfscan.models.document import (
+    DISPOSITION_ENTRY_STATUS,
+    Disposition,
+    DocStatus,
+    Document,
+)
 from pdfscan.models.failure import Failure
 from pdfscan.models.owner import Person, SiteOwner
 from pdfscan.models.pdf import DiscoveredPdf, PdfFile
@@ -16,4 +22,8 @@ __all__ = [
     "Failure",
     "SiteOwner",
     "Person",
+    "Document",
+    "DocStatus",
+    "Disposition",
+    "DISPOSITION_ENTRY_STATUS",
 ]

@@ -115,7 +115,10 @@ def _print_next_steps(svc: ScannerService) -> None:
     typer.echo("\nNext steps:")
     if names:
         for name in names[:5]:
-            typer.echo(f"  pdfscan run {name}        # crawl + verify + report")
+            typer.echo(
+                f"  pdfscan run {name} --export html --with-files"
+                "   # crawl + verify + linked report"
+            )
         if len(names) > 5:
             typer.echo(f"  ... and {len(names) - 5} more")
     else:

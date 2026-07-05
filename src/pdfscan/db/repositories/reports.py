@@ -20,6 +20,7 @@ def _row_to_report(row: sqlite3.Row) -> PdfReport:
         page_count=row["page_count"],
         has_form=bool(row["has_form"]),
         complex_graphic=bool(row["complex_graphic"]),
+        has_table=bool(row["has_table"]),
         created_at=row["created_at"],
     )
 
@@ -38,7 +39,8 @@ class ReportRepository(BaseRepository):
                 language_set = excluded.language_set,
                 page_count = excluded.page_count,
                 has_form = excluded.has_form,
-                complex_graphic = excluded.complex_graphic
+                complex_graphic = excluded.complex_graphic,
+                has_table = excluded.has_table
             """
             if overwrite
             else "ON CONFLICT(pdf_hash) DO NOTHING"
@@ -48,8 +50,8 @@ class ReportRepository(BaseRepository):
             INSERT INTO pdf_report (
                 pdf_hash, violations, failed_checks, tagged, image_only,
                 text_type, title_set, language_set, page_count, has_form,
-                complex_graphic
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                complex_graphic, has_table
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             {conflict}
             """,
             (
@@ -64,6 +66,7 @@ class ReportRepository(BaseRepository):
                 report.page_count,
                 int(report.has_form),
                 int(report.complex_graphic),
+                int(report.has_table),
             ),
         )
         if cur.lastrowid:

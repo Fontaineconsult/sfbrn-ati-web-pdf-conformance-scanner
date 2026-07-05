@@ -59,11 +59,13 @@ def build_scrapy_settings(
         "SCHEDULER_MEMORY_QUEUE": "scrapy.squeues.FifoMemoryQueue",
     }
 
-    # Optional safety caps for bounded test crawls.
-    if ov.get("max_pages"):
-        scrapy_settings["CLOSESPIDER_PAGECOUNT"] = int(ov["max_pages"])
-    if ov.get("timeout_s"):
-        scrapy_settings["CLOSESPIDER_TIMEOUT"] = int(ov["timeout_s"])
+    # Optional safety caps: per-run override wins, else the crawl.* config keys.
+    max_pages = ov.get("max_pages") or settings.get("crawl.max_pages")
+    timeout_s = ov.get("timeout_s") or settings.get("crawl.timeout_s")
+    if max_pages:
+        scrapy_settings["CLOSESPIDER_PAGECOUNT"] = int(max_pages)
+    if timeout_s:
+        scrapy_settings["CLOSESPIDER_TIMEOUT"] = int(timeout_s)
 
     render_js = _pick(ov.get("render_js"), cfg.render_js, settings.get("scrapy.playwright.enabled_default", False))
     if render_js:

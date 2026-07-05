@@ -36,10 +36,14 @@ pdfscan setup-verapdf    # if doctor reports veraPDF missing
 3. **Verify** accessibility: `pdfscan verify <name>` (downloads, runs veraPDF, saves copies for remediation under `remediation/<site>/...`)
 4. **Inspect**: `pdfscan status <name>`
 5. **Export**: `pdfscan export html <name> --out report.html` (or `csv` / `json` / `excel`)
+   - Add `--with-files` to the `html` export to copy the *needs-remediation* PDFs
+     into a human-named `<name>_files/` folder beside the report and link each
+     row to its file (plus a one-click "open folder" link). Links are relative,
+     so they resolve when the report is opened from disk.
 
 Or run the whole pipeline at once:
 ```
-pdfscan run <name> --export html --export csv
+pdfscan run <name> --export html --with-files     # also bundles + links the files
 ```
 
 ## Scan sessions (isolated, relocatable workspaces)
@@ -76,9 +80,24 @@ selected, outputs stay in the project.
 - `pdfscan rules <name> <url-substring>` — veraPDF per-rule breakdown for matching PDFs.
 - `pdfscan eval <dir>` — score the remediation classifier against pre-sorted PDFs.
 
+## Remediation lifecycle
+After verify, every unique PDF is a lifecycle document. `pdfscan triage <site>`
+walks the disposition decision tree (`--auto` stages rule-based batches);
+workers use `pdfscan next --me <email>` / `check` / `task verify --file` /
+`task block`; QA uses `pdfscan qa next|pass|fail` (reviewer ≠ worker enforced);
+`pdfscan outreach draft|send|log|due|escalate` chases document owners
+(log-only, no SMTP); `pdfscan recheck <site>` alone confirms removals and
+republished files into the terminal confirmed states. Agent-staged actions are
+resolved with `pdfscan approvals list|approve|reject`.
+
 ## Programmatic / MCP
-The same operations are exposed over MCP via the `pdfscan-mcp` server (29 tools,
-including `add_site`, `crawl_site`, `verify_site`, `run_pipeline`, `site_status`,
-`pdf_rules`, `export_results`, `archive_site`, `check_404`, `test_archive_rule`,
-`evaluate_classifier`, `doctor`, `output_paths`, and the ownership/people tools).
-All commands also work through `pdfscan.service.ScannerService` in Python.
+The same operations are exposed over MCP via the `pdfscan-mcp` server — the
+tool surface fully mirrors the CLI: scanning (`add_site`, `crawl_site`,
+`verify_site`, `run_pipeline`, `export_results`, ...), the lifecycle
+(`list_documents`, `triage_document`, `claim_next_task`, `answer_checklist`,
+`verify_task_file`, `qa_review`, `recheck_site`, ...), and outreach
+(`outreach_draft`, `request_outreach_send`, `outreach_due`,
+`outreach_escalate`, `vendor_bundle`, ...). Outward/bulk actions are two-phase:
+the agent stages them (`request_outreach_send`, `auto_triage(apply=true)`) and
+a human executes via `pdfscan approvals approve`; `list_approvals` reports the
+verdicts. All commands also work through `pdfscan.service.ScannerService`.

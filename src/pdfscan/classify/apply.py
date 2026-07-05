@@ -23,15 +23,19 @@ def classify_rows(
     rows: list[dict],
     ignore: IgnoreProfiles,
     profile: ClassificationProfile,
-) -> dict[str, Classification]:
-    """Map ``pdf_url -> Classification`` for the given joined rows.
+) -> dict[tuple[str | None, str], Classification]:
+    """Map ``(site, pdf_url) -> Classification`` for the given joined rows.
+
+    Keyed per site because the same absolute ``pdf_url`` can be discovered under
+    two sites (offsite/CDN PDFs) with different verification states; a plain
+    ``pdf_url`` key would let the last-processed site's result win.
 
     Rows sharing a ``file_hash`` reuse one cached rule lookup. Unverified rows
     (no violations / no hash) classify as ``pending`` with no DB read.
     """
     reports = ReportRepository(conn)
     counted_by_hash: dict[str, list[ReportRule]] = {}
-    out: dict[str, Classification] = {}
+    out: dict[tuple[str | None, str], Classification] = {}
 
     for row in rows:
         file_hash = row.get("file_hash")
@@ -45,6 +49,6 @@ def classify_rows(
                     if not ignore.is_ignored(r.clause, r.test_number)
                 ]
             counted = counted_by_hash[file_hash]
-        out[row["pdf_url"]] = classify_pdf(row, counted, profile)
+        out[(row.get("site"), row["pdf_url"])] = classify_pdf(row, counted, profile)
 
     return out

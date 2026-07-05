@@ -39,9 +39,15 @@ crawl:
   default_scope: host           # host | subdomain | domain | path
   include_external_pdfs: false  # capture PDFs hosted off the site's host
   max_depth: 0                  # 0 = unlimited
+  max_pages: null               # stop after N pages (null = uncapped; --max-pages per run)
+  timeout_s: null               # stop after N seconds (null = uncapped; --timeout per run)
 
 scrapy:
-  user_agent: "pdfscan/0.1 (+https://github.com/sfbrn/pdfscan)"
+  # Honest, identifiable scanner UA: names the tool, its purpose, the program, and
+  # a reference URL so site operators can recognize the traffic and allowlist it
+  # (the cleanest way through a WAF/CDN for sanctioned scanning). Match on the
+  # "pdfscan" / "SFBRN Accessible Technology Initiative" token when allowlisting.
+  user_agent: "pdfscan/0.1 (+https://github.com/sfbrn/pdfscan; SFBRN Accessible Technology Initiative; PDF/UA accessibility scanner)"
   obey_robots: false            # default OFF; crawl politely instead
   download_delay: 0.5
   concurrent_requests: 16
@@ -65,6 +71,9 @@ verapdf:
   installer_url: "https://software.verapdf.org/releases/verapdf-installer.zip"
   flavour: ua1
   timeout: 300
+  # Acrobat-safe veraPDF rules to exclude from violation counts (see the file
+  # for the rationale per rule). Applied at READ time.
+  ignore_profiles: ./config/ignore_profiles.yaml
   # command: ""  # explicit veraPDF path override (else auto-detected under verapdf_dir)
 
 download:
