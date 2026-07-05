@@ -1,0 +1,38 @@
+# Lifecycle policy: deadlines, prioritization, and auto-triage rules.
+# Applied at READ time like the classifier -- edit and re-run, no re-scan needed.
+
+policy:
+  # ADA Title II WCAG 2.1 AA compliance date for this entity. The DOJ interim
+  # final rule moved dates (2027-04-24 for entities serving >=50k, 2028-04-26
+  # under 50k); CSU campuses publicly target the original 2026-04-24. Set yours.
+  compliance_date: 2026-04-24
+  # Content first POSTED before this date may qualify for the archived-content
+  # exemption (four conditions: pre-cutoff, reference/recordkeeping only,
+  # unmodified since archiving, clearly labeled). We use the scanner-observed
+  # first_seen date -- verifiable -- rather than PDF metadata.
+  archive_cutoff_date: 2026-04-24
+
+priority:
+  # priority = sum(weight x signal), boosted near the deadline. references
+  # (pages linking the PDF) is the traffic proxy until real analytics
+  # (GA4/server-log download counts) are imported; then raise `download`.
+  weights:
+    reference: 1.0
+    violation: 0.5
+    has_form: 20
+    image_only: 10
+    critical_flag: 50
+    download: 0
+  deadline_window_days: 180
+  deadline_boost: 1.5
+
+auto_triage:
+  # Rules `pdfscan triage --auto` uses to STAGE proposals (human confirms batch).
+  dead_url_to_remove: true          # pdf_404 -> propose disposition=remove
+  archived_flag_to_archive: true    # archive heuristics + pre-cutoff first_seen ->
+                                    # propose disposition=archive_exempt
+
+outreach:
+  # Days a recipient gets to respond before the thread resurfaces in
+  # `pdfscan outreach due`. Sending a message sets next_action_at accordingly.
+  follow_up_days: 14
