@@ -47,7 +47,7 @@ scrapy:
   # a reference URL so site operators can recognize the traffic and allowlist it
   # (the cleanest way through a WAF/CDN for sanctioned scanning). Match on the
   # "pdfscan" / "SFBRN Accessible Technology Initiative" token when allowlisting.
-  user_agent: "pdfscan/0.1 (+https://github.com/sfbrn/pdfscan; SFBRN Accessible Technology Initiative; PDF/UA accessibility scanner)"
+  user_agent: "pdfscan-bot/0.1 (+https://github.com/Fontaineconsult/sfbrn-ati-web-pdf-conformance-scanner; SFBRN Accessible Technology Initiative PDF accessibility scanner; contact: fontaine@sfsu.edu)"
   obey_robots: false            # default OFF; crawl politely instead
   download_delay: 0.5
   concurrent_requests: 16
