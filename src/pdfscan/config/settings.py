@@ -46,8 +46,8 @@ DEFAULTS: dict[str, Any] = {
     "scrapy": {
         # Keep in sync with config/settings.yaml (which documents the rationale).
         "user_agent": (
-            "pdfscan/0.1 (+https://github.com/sfbrn/pdfscan; "
-            "SFBRN Accessible Technology Initiative; PDF/UA accessibility scanner)"
+            "pdfscan-bot/0.1 (+https://github.com/Fontaineconsult/sfbrn-ati-web-pdf-conformance-scanner; "
+            "SFBRN Accessible Technology Initiative PDF accessibility scanner; contact: fontaine@sfsu.edu)"
         ),
         "obey_robots": False,
         "download_delay": 0.5,
