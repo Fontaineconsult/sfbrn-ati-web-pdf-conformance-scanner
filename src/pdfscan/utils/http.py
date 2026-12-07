@@ -15,8 +15,8 @@ _log = get_logger("pdfscan.http")
 # Kept in sync with scrapy.user_agent in config/settings.yaml so crawl and download
 # present the same identity -- the token a site operator allowlists.
 DEFAULT_USER_AGENT = (
-    "pdfscan/0.1 (+https://github.com/sfbrn/pdfscan; "
-    "SFBRN Accessible Technology Initiative; PDF/UA accessibility scanner)"
+    "pdfscan-bot/0.1 (+https://github.com/Fontaineconsult/sfbrn-ati-web-pdf-conformance-scanner; "
+    "SFBRN Accessible Technology Initiative PDF accessibility scanner; contact: fontaine@sfsu.edu)"
 )
 
 
